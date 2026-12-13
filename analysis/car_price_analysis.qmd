@@ -1,0 +1,254 @@
+---
+title: "analytics for business group assignment"
+format: html
+editor: visual
+---
+
+# Analytics for Business Group Assignment
+
+```{r}
+# installing and loading necessary libraries
+# install.packages(c('fastDummies','MASS','car','tidyverse','broom'))  # see analysis/packages.R
+library(car)
+library(MASS)
+library(fastDummies)
+library(tidyverse)
+library(ggplot2)
+library(broom)
+library(dplyr)
+
+
+```
+
+```{r}
+# importing dataset
+data_car <- read_csv('../data/car_price.csv')
+data_car
+```
+
+# EDA
+
+## Data inspection
+
+```{r}
+spec(data_car)
+```
+
+```{r}
+# inspecting missing variables in dataset
+miss_pattern <- data_car %>%      
+  summarise(across(
+    everything(),
+    list(n= ~sum(is.na(.)), perc = ~mean(is.na(.))*100)
+    ))
+t(miss_pattern)
+```
+
+No missing variables.
+
+## Distribution of the Response Variable
+
+```{r}
+# showing the distribution of car prices
+ggplot(data_car, aes(x = price)) +   
+  geom_histogram(bins = 30, fill = "red", alpha = 0.7) + 
+  ggtitle("Distribution of Car Price (Skewed)")
+
+```
+
+# Data Cleaning
+
+```{r}
+# Creating a new variable to extract Brand names only.
+data_car_finals <- data_car %>% 
+  mutate(
+    Brand = str_split_i(CarName, " ", 1), # extracting the first word from the CarName
+    Brand = tolower(Brand), # making it lowercase
+    
+    # correcting some misspellings in the data
+    Brand = case_when(
+      Brand == "maxda" ~ "mazda",
+      Brand == "porcshce" ~ "porsche",
+      Brand == "toyouta" ~ "toyota",
+      Brand == "vokswagen" ~ "volkswagen",
+      Brand == "vw" ~ "volkswagen",
+      Brand == "alfa-romero" ~ "alfa_romeo",
+      TRUE ~ Brand # Keeping rest of the correct names
+   )
+  )
+
+cyl_map <- c(
+  "two" = 2, "three" = 3, "four" = 4, "five" = 5,
+  "six" = 6, "eight" = 8, "twelve" = 12
+)
+door_map <- c("two" = 2, "four" = 4)
+
+# recode with lowercase normalization
+data_car_finals$cylindernumber <- unname(cyl_map[ tolower(data_car_finals$cylindernumber) ])
+data_car_finals$doornumber     <- unname(door_map[ tolower(data_car_finals$doornumber) ])
+
+# convert to integer type
+data_car_finals$cylindernumber <- as.integer(data_car_finals$cylindernumber)
+data_car_finals$doornumber     <- as.integer(data_car_finals$doornumber)
+
+
+data_car_finals$symboling <- as.factor(data_car_finals$symboling)
+data_car_finals$cylindernumber <- as.factor(data_car_finals$cylindernumber)
+data_car_finals$doornumber <- as.factor(data_car_finals$doornumber)
+
+data_car_finals <- subset(data_car_finals, select = -c(car_ID, CarName))
+```
+
+# Correlation Matrix
+
+```{r}
+cor(data_car_finals[, unlist(lapply(data_car_finals, is.numeric))])
+```
+
+# Multiple Linear Regression
+
+```{r}
+lm_model <- lm(price ~ symboling + aspiration + doornumber + carbody + drivewheel + enginelocation + wheelbase + carlength + carwidth + enginesize + boreratio + fueltype + curbweight + horsepower + highwaympg + Brand, data = data_car_finals)
+summary(lm_model)
+```
+
+```{r}
+# Get tidy regression summary
+reg_all_summary <- tidy(lm_model) %>%
+  rename(
+    Variable = term,
+    Estimate = estimate,
+    `Std. Error` = std.error,
+    `t value` = statistic,
+    `p value` = p.value
+  )
+    
+# View as a clean table
+reg_all_summary
+```
+
+# Collinearity and VIF Check
+
+```{r}
+vif_values <- vif(lm_model)
+print("--- Variance Inflation Factors (VIF) ---")
+print(vif_values)
+
+# Show only VIFs > 5 (which are problematic)
+print("--- High VIFs (Problematic) ---")
+print(vif_values[vif_values > 5])
+
+
+```
+
+```{r}
+lm_model_2 <- update(
+  lm_model, ~ . - curbweight)
+
+lm_model_3 <- update(
+  lm_model_2, ~ . - carlength -wheelbase)
+
+vif_values <- vif(lm_model_3)
+print("--- Variance Inflation Factors (VIF) ---")
+print(vif_values)
+
+# Show only VIFs > 5 (which are problematic)
+print("--- High VIFs (Problematic) ---")
+print(vif_values[vif_values > 5])
+
+
+```
+
+```{r}
+summary(lm_model_3)
+```
+
+# Forward-Backward Selection
+
+```{r}
+price0_lm <- lm(price ~ 1, data = data_car_finals)
+price_full_lm <- lm(formula = price ~ symboling + aspiration + doornumber + carbody + 
+    drivewheel + enginelocation + carwidth + enginesize + boreratio + 
+    fueltype + horsepower + highwaympg + Brand, data = data_car_finals)
+stepAIC(price0_lm, 
+        scope = list(upper = price_full_lm), 
+        direction = "both",trace = 0)
+```
+
+```{r}
+final_model<- lm(formula = price ~ enginesize + Brand + horsepower + enginelocation + 
+    carwidth + carbody + drivewheel + boreratio + aspiration, 
+    data = data_car_finals)
+
+summary(final_model)
+
+```
+
+```{r}
+# Get tidy regression summary
+reg_initial_summary <- tidy(final_model) %>%
+  rename(
+    Variable = term,
+    Estimate = estimate,
+    `Std. Error` = std.error,
+    `t value` = statistic,
+    `p value` = p.value
+  )
+    
+# View as a clean table
+reg_initial_summary
+```
+
+# Assumption Graphs
+
+```{r}
+par(mfrow = c(2, 2))  # Set up a 2x2 plot grid
+plot(final_model)
+par(mfrow = c(1, 1))  # Reset plot grid
+```
+
+# VIF Scores of final model
+
+```{r}
+vif_values <- vif(final_model)
+print("--- Variance Inflation Factors (VIF) ---")
+print(vif_values)
+
+```
+
+```{r}
+# Show only VIFs > 5 (which are problematic)
+print("--- High VIFs (Problematic) ---")
+print(vif_values[vif_values > 5])
+##*How to read VIF:**
+#A VIF score **over 5 or 10** is a problem. It means that variable is redundant (e.g., `curbweight` and `enginesize` might both be high).
+#If you have high VIFs:** You should manually remove the variable with the highest VIF and re-run `summary(final_model)` and `vif(final_model)` to see if it improves.
+```
+
+Final model= final_model
+
+# Final Model
+
+```{r}
+summary(final_model)
+
+```
+
+```{r}
+vif(final_model)
+AIC(final_model)
+
+```
+
+```{r}
+par(mfrow = c(2, 2))  # Set up a 2x2 plot grid
+plot(final_model)
+par(mfrow = c(1, 1))  # Reset plot grid
+```
+
+```{r}
+ggplot(data_car_finals, aes(x = fitted(final_model), y = price)) +
+  geom_point()+
+  geom_abline(slope = 1, intercept = 0, color = "red")+
+  labs(x = "Predicted Price", y = "Actual Price", title = "Predicted vs Actual Car Prices")
+```
