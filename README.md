@@ -2,7 +2,7 @@
 
 **Multiple linear regression on 205 cars (26 attributes) to separate what genuinely moves price from what only looks like it does.**
 
-MSc Business Analytics coursework (SMM634, Bayes Business School) — analysis, model selection and write-up are the group's; the raw dataset is public (see [`data/README.md`](data/README.md)).
+MSc Business Analytics coursework — analysis, model selection and write-up are the group's; the raw dataset is public (see [`data/README.md`](data/README.md)).
 
 ---
 
@@ -142,8 +142,3 @@ quarto::quarto_render("analysis/car_price_analysis.qmd")
 
 The dataset is not redistributed with this repo. Place it at `data/car_price.csv` (source and schema in [`data/README.md`](data/README.md)), then render. Runtime is seconds; the heavy dependencies are `car` (VIF) and `tidyverse`.
 
-## Credits
-
-Group coursework (4-person team) for SMM634 *Analytics for Business*, MSc Business Analytics, Bayes Business School (City, University of London). Lecturer: Rosalba Radice.
-
-*Maintainer's note: add one line here stating your own contribution before publishing — e.g. "My contribution: cleaning, VIF treatment and the log-transformed specification."*
